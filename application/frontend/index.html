@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>DevOps Task Manager</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: Arial, sans-serif;
+            background: #f4f6f9;
+            margin: 0;
+            padding: 40px 20px;
+        }
+
+        .container {
+            max-width: 700px;
+            margin: auto;
+            background: white;
+            padding: 30px;
+            border-radius: 12px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.08);
+        }
+
+        h1 {
+            text-align: center;
+            color: #243b53;
+        }
+
+        .subtitle {
+            text-align: center;
+            color: #64748b;
+        }
+
+        .task-form {
+            display: flex;
+            gap: 10px;
+            margin-top: 30px;
+        }
+
+        input {
+            flex: 1;
+            padding: 12px;
+            border: 1px solid #cbd5e1;
+            border-radius: 6px;
+            font-size: 15px;
+        }
+
+        button {
+            background: #2563eb;
+            color: white;
+            border: none;
+            padding: 12px 18px;
+            border-radius: 6px;
+            cursor: pointer;
+        }
+
+        button:hover {
+            background: #1d4ed8;
+        }
+
+        ul {
+            list-style: none;
+            padding: 0;
+            margin-top: 25px;
+        }
+
+        li {
+            background: #f1f5f9;
+            padding: 14px;
+            margin-bottom: 10px;
+            border-radius: 6px;
+        }
+
+        #message {
+            margin-top: 15px;
+            color: #475569;
+            text-align: center;
+        }
+
+        .task-id {
+            color: #64748b;
+            font-size: 12px;
+            margin-right: 8px;
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="container">
+
+        <h1>DevOps Task Manager</h1>
+
+        <p class="subtitle">
+            Manage your tasks using our three-tier application.
+        </p>
+
+        <form id="taskForm" class="task-form">
+
+            <input
+                type="text"
+                id="taskInput"
+                placeholder="Enter a new task..."
+                required
+            >
+
+            <button type="submit">Add Task</button>
+
+        </form>
+
+        <p id="message">Loading tasks...</p>
+
+        <ul id="taskList"></ul>
+
+    </div>
+
+    <script>
+
+        const taskForm = document.getElementById("taskForm");
+        const taskInput = document.getElementById("taskInput");
+        const taskList = document.getElementById("taskList");
+        const message = document.getElementById("message");
+
+        // Fetch tasks from backend
+
+        async function loadTasks() {
+
+            try {
+
+                const response = await fetch("/api/tasks");
+
+                if (!response.ok) {
+                    throw new Error("Unable to fetch tasks");
+                }
+
+                const tasks = await response.json();
+
+                taskList.innerHTML = "";
+
+                tasks.forEach(task => {
+
+                    const li = document.createElement("li");
+
+                    const id = document.createElement("span");
+                    id.className = "task-id";
+                    id.textContent = "#" + task.id;
+
+                    const title = document.createElement("span");
+                    title.textContent = task.title;
+
+                    li.appendChild(id);
+                    li.appendChild(title);
+
+                    taskList.appendChild(li);
+
+                });
+
+                message.textContent =
+                    tasks.length + " task(s) found";
+
+            } catch (error) {
+
+                message.textContent =
+                    "Unable to connect to backend. Please try again.";
+
+                console.error(error);
+
+            }
+
+        }
+
+        // Add a new task
+
+        taskForm.addEventListener("submit", async function(event) {
+
+            event.preventDefault();
+
+            const title = taskInput.value.trim();
+
+            if (!title) {
+                return;
+            }
+
+            try {
+
+                const response = await fetch("/api/tasks", {
+
+                    method: "POST",
+
+                    headers: {
+                        "Content-Type": "application/json"
+                    },
+
+                    body: JSON.stringify({ title: title })
+
+                });
+
+                if (!response.ok) {
+                    throw new Error("Unable to add task");
+                }
+
+                taskInput.value = "";
+
+                await loadTasks();
+
+            } catch (error) {
+
+                message.textContent =
+                    "Task could not be saved.";
+
+                console.error(error);
+
+            }
+
+        });
+
+        // Load tasks when page opens
+
+        loadTasks();
+
+    </script>
+
+</body>
+
+</html>

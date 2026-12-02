@@ -1,0 +1,93 @@
+
+---
+# 1. Create application directory on EC2
+
+- name: Create application deployment directory
+  ansible.builtin.file:
+    path: "{{ app_deploy_dir }}"
+    state: directory
+    owner: ubuntu
+    group: ubuntu
+    mode: '0755'
+
+# 2. Verify Docker Compose is installed
+
+- name: Verify Docker Compose installation
+  ansible.builtin.command: docker compose version
+  register: compose_version
+  changed_when: false
+
+- name: Display Docker Compose version
+  ansible.builtin.debug:
+    msg: "{{ compose_version.stdout }}"
+
+# 3. Copy frontend files
+
+- name: Copy frontend application files
+  ansible.builtin.copy:
+    src: "{{ app_source_dir }}/frontend/"
+    dest: "{{ app_deploy_dir }}/frontend/"
+    owner: ubuntu
+    group: ubuntu
+    mode: preserve
+
+# 4. Copy backend files
+
+- name: Copy backend application files
+  ansible.builtin.copy:
+    src: "{{ app_source_dir }}/backend/"
+    dest: "{{ app_deploy_dir }}/backend/"
+    owner: ubuntu
+    group: ubuntu
+    mode: preserve
+
+# 5. Copy database initialization script
+
+- name: Copy database initialization files
+  ansible.builtin.copy:
+    src: "{{ app_source_dir }}/database/"
+    dest: "{{ app_deploy_dir }}/database/"
+    owner: ubuntu
+    group: ubuntu
+    mode: preserve
+
+# 6. Copy Docker Compose configuration
+
+- name: Copy Docker Compose configuration
+  ansible.builtin.copy:
+    src: "{{ app_source_dir }}/{{ app_compose_file }}"
+    dest: "{{ app_deploy_dir }}/docker-compose.yml"
+    owner: ubuntu
+    group: ubuntu
+    mode: '0644'
+
+# 7. Copy environment credentials securely
+
+- name: Copy database environment variables
+  ansible.builtin.copy:
+    src: "{{ app_source_dir }}/.env"
+    dest: "{{ app_deploy_dir }}/.env"
+    owner: ubuntu
+    group: ubuntu
+    mode: '0600'
+  no_log: true
+
+# 8. Validate Docker Compose configuration
+
+- name: Validate Docker Compose configuration
+  ansible.builtin.command: docker compose config --quiet
+  args:
+    chdir: "{{ app_deploy_dir }}"
+  changed_when: false
+
+# 9. Build images and start containers
+
+- name: Build and start application containers
+  ansible.builtin.command: docker compose up -d --build
+  args:
+    chdir: "{{ app_deploy_dir }}"
+  register: compose_result
+
+- name: Display deployment result
+  ansible.builtin.debug:
+    var: compose_result.stdout_lines

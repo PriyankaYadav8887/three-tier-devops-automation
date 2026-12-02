@@ -1,0 +1,6 @@
+---
+app_deploy_dir: /opt/taskmanager
+
+app_source_dir: "{{ playbook_dir }}/../../application"
+
+app_compose_file: docker-compose.yml

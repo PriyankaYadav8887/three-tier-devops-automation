@@ -1,0 +1,9 @@
+---
+- name: Deploy Three Tier Task Manager Application
+  hosts: app_servers
+  become: true
+  gather_facts: true
+
+  roles:
+    - docker
+    - application
