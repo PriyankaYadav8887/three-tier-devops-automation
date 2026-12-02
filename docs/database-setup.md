@@ -1,16 +1,16 @@
-# MySQL Database Setup and Troubleshooting on AWS EC2
+# MySQL Database Setup and Configuration on AWS EC2
 
-This document covers how MySQL was configured, accessed, and troubleshot during deployment of the Three-Tier Task Manager application using Docker Compose on AWS EC2.
+This document explains how MySQL was accessed, configured, and troubleshot during the deployment of the Three-Tier Task Manager application using Docker Compose on AWS EC2.
 
-## 1. Connect to the AWS EC2 Instance
+## 1. Access the AWS EC2 Instance
 
-From your WSL Ubuntu terminal:
+Connect to the EC2 instance from the Ubuntu WSL terminal:
 
 ```bash
 ssh -i ~/ansible-app-servers.pem ubuntu@YOUR_EC2_PUBLIC_IP
 ```
 
-After successful login, navigate to the application deployment directory:
+Navigate to the application deployment directory:
 
 ```bash
 cd /opt/taskmanager
@@ -22,29 +22,27 @@ Check the running containers:
 sudo docker compose ps
 ```
 
-## 2. Access the MySQL Container
+## 2. Enter the MySQL Container
 
-From the EC2 terminal, execute:
+Execute the following command from the EC2 terminal:
 
 ```bash
 sudo docker compose exec db mysql -u root -p
 ```
 
-Explanation:
+**Command explanation:**
 
-- `sudo`: Runs Docker with administrative privileges.
-- `docker compose`: Interacts with the Docker Compose application.
+- `sudo`: Executes the command with administrative privileges.
+- `docker compose`: Interacts with Docker Compose.
 - `exec`: Executes a command inside an existing container.
-- `db`: Refers to the MySQL service name in docker-compose.yml.
+- `db`: Refers to the MySQL service defined in `docker-compose.yml`.
 - `mysql`: Starts the MySQL command-line client.
-- `-u root`: Connects using the MySQL root user.
+- `-u root`: Connects using the MySQL root account.
 - `-p`: Prompts for the MySQL root password.
 
-When prompted, enter the value of `MYSQL_ROOT_PASSWORD` configured in the EC2 `.env` file.
+Enter the `MYSQL_ROOT_PASSWORD` configured in the EC2 `.env` file.
 
-The password will not be displayed while typing.
-
-After successful login, you will see the MySQL prompt:
+After successful authentication, the MySQL prompt appears:
 
 ```text
 mysql>
@@ -52,104 +50,64 @@ mysql>
 
 You are now inside the MySQL command-line interface.
 
-## 3. Verify the Database
+## 3. Configure the Application Database User
 
-Show all databases:
-
-```sql
-SHOW DATABASES;
-```
-
-Select the application database:
-
-```sql
-USE taskmanager;
-```
-
-Expected response:
-
-```text
-Database changed
-```
-
-Show available tables:
-
-```sql
-SHOW TABLES;
-```
-
-Inspect the tasks table:
-
-```sql
-DESCRIBE tasks;
-```
-
-View existing task records:
-
-```sql
-SELECT * FROM tasks;
-```
-
-## 4. Database Initialization Script
-
-The project uses the MySQL Docker image's initialization directory.
-
-File location:
-
-```text
-application/database/init.sql
-```
-
-SQL commands in the initialization script:
-
-```sql
-CREATE DATABASE IF NOT EXISTS taskmanager;
-
-USE taskmanager;
-
-CREATE TABLE IF NOT EXISTS tasks (
-    id INT AUTO_INCREMENT PRIMARY KEY,
-    title VARCHAR(255) NOT NULL,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-);
-```
-
-This script creates the application database and its tasks table during the first initialization of an empty MySQL data directory.
-
-**Important:** MySQL initialization scripts are not automatically executed again when an existing persistent database volume is reused.
-
-## 5. Troubleshooting MySQL Authentication
-
-### Problem: PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED
-
-During backend connectivity testing, MySQL 8 authentication initially failed with:
-
-```text
-PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED
-```
-
-The Node.js MySQL connection configuration was updated with:
-
-```javascript
-allowPublicKeyRetrieval: true
-```
-
-This was used for the project's private Docker bridge network. For production, prefer TLS or a trusted server public key.
-
-### Problem: Access Denied for appuser
-
-The next connection test returned:
+During deployment troubleshooting, the Node.js backend encountered a MySQL authentication error:
 
 ```text
 ER_ACCESS_DENIED_ERROR
 Access denied for user 'appuser'
 ```
 
-This indicated that the application database password did not match the password configured for the MySQL user.
+The application database user's password was updated, and the necessary database permissions were granted.
 
-### Generate a new application password
+### Command 1: Update the Application User Password
 
-On the EC2 terminal:
+```sql
+ALTER USER 'appuser'@'%' IDENTIFIED BY 'YOUR_NEW_APP_PASSWORD';
+```
+
+**Explanation:**
+
+- `ALTER USER`: Modifies an existing MySQL user.
+- `appuser`: Application database username.
+- `%`: Allows connections from any host, subject to network and authentication controls.
+- `IDENTIFIED BY`: Sets the user's password.
+
+### Command 2: Grant Database Permissions
+
+```sql
+GRANT ALL PRIVILEGES ON taskmanager.* TO 'appuser'@'%';
+```
+
+**Explanation:**
+
+- `GRANT`: Assigns privileges to a MySQL user.
+- `ALL PRIVILEGES`: Grants all applicable database privileges.
+- `taskmanager.*`: Applies permissions to all tables within the `taskmanager` database.
+- `TO 'appuser'@'%'`: Assigns permissions to the application user.
+
+### Command 3: Reload Privileges
+
+```sql
+FLUSH PRIVILEGES;
+```
+
+This reloads MySQL privilege information.
+
+### Command 4: Exit MySQL
+
+```sql
+EXIT;
+```
+
+This closes the MySQL command-line session and returns to the EC2 terminal.
+
+**Result:** All three SQL statements executed successfully and returned `Query OK`.
+
+## 4. Generate a New Application Password
+
+During troubleshooting, a new application password was generated on EC2:
 
 ```bash
 openssl rand -hex 24
@@ -157,14 +115,14 @@ openssl rand -hex 24
 
 This generates a random hexadecimal password.
 
-Keep the generated value private.
+Keep the generated password private.
 
-### Update the EC2 environment file
+## 5. Update Environment Variables
 
-From `/opt/taskmanager`:
+On the EC2 instance:
 
 ```bash
-sudo nano .env
+sudo nano /opt/taskmanager/.env
 ```
 
 Update the application password:
@@ -173,61 +131,34 @@ Update the application password:
 MYSQL_PASSWORD=YOUR_NEW_APP_PASSWORD
 ```
 
-Keep the existing root password, database name, and username unchanged unless you have a specific reason to change them.
+The password must match the one configured for the MySQL `appuser`.
 
-Save the file.
+The database configuration uses:
 
-### Update the MySQL application user
-
-From the EC2 terminal, connect to MySQL as root:
-
-```bash
-sudo docker compose exec db mysql -u root -p
+```env
+MYSQL_DATABASE=taskmanager
+MYSQL_USER=appuser
 ```
 
-Enter the root password when prompted.
-
-Inside the MySQL prompt, execute:
-
-```sql
-ALTER USER 'appuser'@'%'
-IDENTIFIED BY 'YOUR_NEW_APP_PASSWORD';
-
-GRANT ALL PRIVILEGES ON taskmanager.*
-TO 'appuser'@'%';
-
-FLUSH PRIVILEGES;
-```
-
-Replace `YOUR_NEW_APP_PASSWORD` with the same generated password used in the EC2 `.env` file.
-
-These were the SQL statements used during the project's database access troubleshooting.
-
-Exit MySQL:
-
-```sql
-EXIT;
-```
+Save the file after updating it.
 
 ## 6. Recreate the Backend Container
 
-After correcting the database credentials, return to the EC2 terminal and execute:
+After updating the database credentials, recreate the backend container so it receives the updated environment variables:
 
 ```bash
 sudo docker compose up -d --force-recreate backend
 ```
 
-This recreates the backend container so that it receives the updated environment variables.
-
 ## 7. Verify Container Health
 
-Check container status:
+Check all application containers:
 
 ```bash
 sudo docker compose ps
 ```
 
-The expected state is:
+Expected state:
 
 - Frontend: Running
 - Backend: Running and healthy
@@ -245,29 +176,45 @@ Check database logs:
 sudo docker compose logs db
 ```
 
-## 8. Test Backend-to-Database Connectivity
+## 8. Verify Database and Tables
 
-Run this command from the EC2 terminal:
+Enter MySQL again:
 
 ```bash
-sudo docker exec taskmanager-backend node -e 'const mysql=require("mysql2/promise"); mysql.createConnection({host:process.env.DB_HOST,user:process.env.DB_USER,password:process.env.DB_PASSWORD,database:process.env.DB_NAME,allowPublicKeyRetrieval:true}).then(async c=>{console.log("SUCCESS: MySQL connected");await c.end()}).catch(e=>console.log("ERROR:",e.code,e.message))'
+sudo docker compose exec db mysql -u root -p
 ```
 
-Expected successful result:
+Inside the MySQL prompt, execute:
 
-```text
-SUCCESS: MySQL connected
+```sql
+SHOW DATABASES;
+
+USE taskmanager;
+
+SHOW TABLES;
+
+DESCRIBE tasks;
+
+SELECT * FROM tasks;
 ```
 
-## 9. Test the Application API
+These commands verify that the database and application table exist and that task records can be retrieved.
 
-Check the frontend:
+Exit:
+
+```sql
+EXIT;
+```
+
+## 9. Test the Application
+
+From the EC2 terminal, check the frontend:
 
 ```bash
 curl -I http://localhost
 ```
 
-Check the tasks API:
+Retrieve tasks:
 
 ```bash
 curl http://localhost/api/tasks
@@ -281,7 +228,7 @@ curl -X POST http://localhost/api/tasks \
 -d '{"title":"Ansible deployment test"}'
 ```
 
-Retrieve the tasks again:
+Retrieve tasks again:
 
 ```bash
 curl http://localhost/api/tasks
@@ -289,27 +236,26 @@ curl http://localhost/api/tasks
 
 The newly created task should appear in the response.
 
-## 10. Important MySQL Commands Reference
+## 10. Key Learnings
 
-| Command | Purpose |
-|---|---|
-| `SHOW DATABASES;` | Lists databases |
-| `USE taskmanager;` | Selects the application database |
-| `SHOW TABLES;` | Lists database tables |
-| `DESCRIBE tasks;` | Displays table structure |
-| `SELECT * FROM tasks;` | Retrieves task records |
-| `FLUSH PRIVILEGES;` | Reloads privilege information |
-| `EXIT;` | Exits the MySQL client |
-
-## Key Learnings
-
-- Accessing a MySQL container using Docker Compose.
+- Accessing MySQL running inside a Docker container.
 - Connecting to MySQL using the root account.
-- Understanding databases, tables, and SQL queries.
-- Managing application database users and permissions.
-- Troubleshooting MySQL 8 authentication.
-- Managing environment variables securely.
-- Testing backend-to-database connectivity.
-- Understanding Docker volumes and database persistence.
+- Managing application database users.
+- Updating MySQL user passwords using `ALTER USER`.
+- Granting database permissions using `GRANT`.
+- Understanding MySQL privilege management.
+- Troubleshooting database authentication errors.
+- Managing environment variables in Docker Compose.
+- Recreating containers after configuration changes.
+- Verifying backend and database health.
 
-**Security:** Never commit actual `.env` files, database passwords, root credentials, or private SSH keys to GitHub.
+## Security Best Practices
+
+- Never commit actual `.env` files to GitHub.
+- Never expose database passwords or root credentials.
+- Use a dedicated database user instead of root for application connectivity.
+- Restrict database access to the private Docker network.
+- Use secure password storage and rotation practices.
+- For production deployments, consider AWS Secrets Manager and TLS-protected database connections.
+
+**Project Note:** The MySQL database runs as a Docker container on an AWS EC2 instance. Database storage is maintained using a Docker named volume.
